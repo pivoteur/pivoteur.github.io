@@ -4,15 +4,15 @@
 
  
 const poolAssets = {
-   generated: '2026-12-02',
+   generated: '2026-12-03',
    assets: [
-      [ 'ETH', 'UNDEAD' ],
-      [ 'BTC', 'UNDEAD' ],
       [ 'BTC', 'ETH' ],
       [ 'UNDEAD', 'USDC' ],
-      [ 'AVAX', 'UNDEAD' ],
+      [ 'BTC', 'UNDEAD' ],
       [ 'BTC', 'AVAX' ],
-      [ 'BTC', 'USDC' ]
+      [ 'AVAX', 'UNDEAD' ],
+      [ 'BTC', 'USDC' ],
+      [ 'ETH', 'UNDEAD' ]
       ]
 };
 
