@@ -1,5 +1,5 @@
 const poolHealth = {
-   generated: '2026-11-30',
+   generated: '2026-12-03',
    pools: [
       { pool: "ETH+UNDEAD", available: '$0.3306' },
       { pool: "AVAX+UNDEAD", available: '$2.58' },
