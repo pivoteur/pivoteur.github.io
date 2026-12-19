@@ -2,9 +2,17 @@ name: virtsz
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (skip commit/push; auto-virtsz.sh still writes to the runner checkout)'
+        type: boolean
+        default: false
   schedule:
     # test the cron ("Min Hour Day Month DayofWeek" in UTC) at scheduled time 
     - cron: "47 03 * * *" # this is 11:47 AM Eastern Standard Time
+
+env: 
+  DAPP: virtsz
 
 permissions:
   contents: write
@@ -13,56 +21,75 @@ jobs:
   run-virtsz:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout pivoteur.github.io # This repo is the root dir for this workflow
+      - name: Checkout pivoteur.github.io
         uses: actions/checkout@v4
 
-      - name: Checkout protocol # Only needed to build virtsz
+      - name: Checkout protocol
         uses: actions/checkout@v4
-        with: 
+        with:
           repository: pivoteur/protocol
           path: protocol
 
-      - name: Checkout crypto-n-rust # needed for virtsz's `book` dependencies
+      - name: Load Shared Environment Variables
+        uses: doughepi/yaml-env-action@v1.0.0
+        with:
+          files: .github/config/protocol-env.yml
+          
+      - name: Establish app path
+        run: echo "DAPP_DIR=$DAPPS_DIR/$DAPP" >> $GITHUB_ENV
+
+      - name: Establish git path
+        run: echo "GIT_DAPP_DIR=$GITHUB_PATH/$DAPP_DIR" >> $GITHUB_ENV
+
+      - name: Cache virtsz binary
+        id: binary-cache
+        uses: actions/cache@v4
+        with:
+          path: $DAPP_DIR/$EXE_SUBDIR/$DAPP
+          key: >-
+            virtsz-binary-
+            ${{ hashFiles(format('{0}/quiz07/b_virtual/**/*.rs', env.QUIZZES_SRC)) }}-
+            ${{ hashFiles(format('{0}/Cargo.toml', env.DAPP_DIR)) }}-
+            ${{ hashFiles(format('{0}/Cargo.lock', env.DAPP_DIR)) }}
+
+      - name: Install Rust toolchain
+        if: steps.binary-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Checkout crypto-n-rust
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: logicalgraphs/crypto-n-rust
           path: crypto-n-rust
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: protocol/dapps/virtsz
-
-      - name: Build virtsz 
+      - name: Build virtsz
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         run: |
-          cargo build --manifest-path protocol/dapps/virtsz/Cargo.toml \
-          --bin virtsz \
-          --release
+          cargo build --manifest-path $DAPP_DIR/Cargo.toml --bin $DAPP --release
 
-      - name: Add binary to PATH
-        run: echo "$GITHUB_WORKSPACE/protocol/dapps/virtsz/target/release" >> $GITHUB_PATH
+      - name: Add virtsz to PATH
+        run: echo "$DAPP_DIR/$EXE_SUBDIR" >> $GITHUB_PATH
 
       - name: Set date and pivot_url
         run: |
           echo "LE_DATE=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
-          echo "PIVOT_URL=https://raw.githubusercontent.com/pivoteur/pivoteur.github.io" >> $GITHUB_ENV
+          echo "PIVOT_URL=$RAW_URL/${{ github.repository }}" >> $GITHUB_ENV
+
+      - name: salutation
+        run: $DAPP --help
 
       - name: Run virtsz
+        env:
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          echo "Current directory contents:"
-          ls -l
-          echo "Looking for virtsz binary:"
-          find . -name virtsz -type f
-          
-          sh ./protocol/scripts/auto-virtsz.sh pivot data/pivots/open/raw
+          sh ./protocol/scripts/auto-virtsz.sh data/pivots/open/raw
 
       - name: Commit and push results
-        env: 
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
           USER0_NAME: ${{ vars.USER0_NAME }}
           USER0_EMAIL: ${{ secrets.USER0_EMAIL }}
         run: |
@@ -75,5 +102,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "virtsz $LE_DATE"
+          git commit -m "$DAPP $LE_DATE"
           git push

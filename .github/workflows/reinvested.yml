@@ -9,7 +9,7 @@ on:
         type: choice
         options:
           - Pivot_Internal_Bot
-          - alpaha
+          - alpha
           - phi
           - psi
           - pi
@@ -35,36 +35,68 @@ on:
         description: 'Tweet URL (e.g. x.com/pivocateur)'
         required: true
         type: string
+      send:
+        description: 'Let Robbie send the message? (uncheck to display only)'
+        required: false
+        type: boolean
+        default: true
+      flipped:
+        description: 'When you trade in the opposite direction (e.g. BTC/AVAX instead of AVAX/BTC)'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  DAPP: reinvested
 
 jobs:
   run-reinvested:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout pivoteur.github.io # This repo is the root dir for this workflow
+      - name: Checkout pivoteur.github.io
         uses: actions/checkout@v4
 
-      - name: Checkout protocol # needed for lib dependencies
+      - name: Checkout protocol
         uses: actions/checkout@v4
         with:
           repository: pivoteur/protocol
           path: protocol
-          
-      - name: Checkout crypto-n-rust # needed for book dependencies
-        uses: actions/checkout@v4
+
+      - name: Load Shared Environment Variables
+        uses: doughepi/yaml-env-action@v1.0.0
         with:
-          repository: logicalgraphs/crypto-n-rust
-          path: crypto-n-rust
+          files: .github/config/protocol-env.yml
           
+      - name: Establish app path
+        run: echo "DAPP_DIR=$DAPPS_DIR/$DAPP" >> $GITHUB_ENV
+
+      - name: Establish git path
+        run: echo "GIT_DAPP_DIR=$GITHUB_PATH/$DAPP_DIR" >> $GITHUB_ENV
+
+      - name: Cache reinvested binary
+        id: binary-cache
+        uses: actions/cache@v4
+        with:
+          path: $DAPP_DIR/target/release/$DAPP
+          key: >-
+            reinvested-binary-
+            ${{ hashFiles(format('{0}/quiz11/a_reinvested/**/*.rs', env.QUIZZES_SRC)) }}-
+            ${{ hashFiles(format('{0}/Cargo.toml', env.DAPP_DIR)) }}-
+            ${{ hashFiles(format('{0}/Cargo.lock', env.DAPP_DIR)) }}
+
       - name: Install Rust toolchain
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
 
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
+      - name: Checkout crypto-n-rust
+        if: steps.binary-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
         with:
-          workspaces: protocol/dapps/reinvested
+          repository: logicalgraphs/crypto-n-rust
+          path: crypto-n-rust
 
       - name: Show input parameters
         run: |
@@ -75,24 +107,30 @@ jobs:
           echo "pivot_count: ${{ inputs.pivot_count }}"
           echo "amount:      ${{ inputs.amount }}"
           echo "url:         ${{ inputs.url }}"
+          echo "send:        ${{ inputs.send }}"
+          echo "flipped:     ${{ inputs.flipped }}"
 
       - name: Build reinvested
+        if: steps.binary-cache.outputs.cache-hit != 'true'
         run: |
-          cargo build --manifest-path protocol/dapps/reinvested/Cargo.toml \
-          --bin reinvested \
-          --release
+          cargo build --manifest-path $DAPP_DIR/Cargo.toml --bin $DAPP --release
 
-      - name: Add binary to PATH
-        run: echo "$GITHUB_WORKSPACE/protocol/dapps/reinvested/target/release" >> $GITHUB_PATH
+      - name: Add reinvested to PATH
+        run: echo "$DAPP_DIR/$EXE_SUBDIR" >> $GITHUB_PATH
+
+      - name: salutation
+        run: $DAPP --help
 
       - name: Run reinvested
         env:
           REINVESTED_BOT:    ${{ secrets.PIVOT_PROTOCOL_ROBBIE }}
           INVESTOR_CHAT_IDS: ${{ secrets.INVESTOR_CHAT_IDS }}
         run: |
-          reinvested "${{ inputs.investor }}"     \
+          $DAPP "${{ inputs.investor }}"    \
                      "${{ inputs.token_a }}"     \
                      "${{ inputs.token_b }}"     \
                      "${{ inputs.pivot_count }}" \
                      "${{ inputs.amount }}"      \
-                     "${{ inputs.url }}"
+                     "${{ inputs.url }}"         \
+                     "${{ inputs.send }}"        \
+                     "${{ inputs.flipped }}"

@@ -1,17 +1,18 @@
 
-// created by: pools, version: 2.02
+// created by: pools 2.0.6
+
 
  
 const poolAssets = {
-   generated: '2026-06-07',
+   generated: '2026-12-19',
    assets: [
       [ 'BTC', 'UNDEAD' ],
+      [ 'ETH', 'UNDEAD' ],
+      [ 'UNDEAD', 'USDC' ],
+      [ 'BTC', 'USDC' ],
       [ 'BTC', 'ETH' ],
       [ 'BTC', 'AVAX' ],
-      [ 'ETH', 'UNDEAD' ],
-      [ 'AVAX', 'UNDEAD' ],
-      [ 'UNDEAD', 'USDC' ],
-      [ 'BTC', 'USDC' ]
+      [ 'AVAX', 'UNDEAD' ]
       ]
 };
 

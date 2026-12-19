@@ -2,9 +2,17 @@ name: pools
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (print to stdout only, no commit)'
+        type: boolean
+        default: false
   schedule:
-    # test the cron ("Min Hour Day Month DayofWeek" in UTC) at scheduled time 
-    - cron: "44 01 * * *" # this is 8:44 PM Eastern Standard Time
+        # ("Min Hour Day Month DayofWeek" in UTC) at a scheduled time
+    - cron: "45 05 * * *"
+
+env:
+  DAPP: pools
 
 permissions:
   contents: write
@@ -12,51 +20,81 @@ permissions:
 jobs:
   run-pools:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout pivoteur.github.io # This repo is the root dir for this workflow
+      - name: Checkout pivoteur.github.io
         uses: actions/checkout@v4
 
-      - name: Checkout protocol # Only needed to build pools
+      - name: Load Shared Environment Variables
+        uses: doughepi/yaml-env-action@v1.0.0
+        with:
+          files: .github/config/protocol-env.yml
+
+      - name: Establish app path
+        run: echo "DAPP_DIR=$DAPPS_DIR/$DAPP" >> $GITHUB_ENV
+
+      - name: Establish git path
+        run: echo "GIT_DAPP_DIR=$GITHUB_PATH/$DAPP_DIR" >> $GITHUB_ENV
+
+      - name: Checkout protocol
         uses: actions/checkout@v4
-        with: 
+        with:
           repository: pivoteur/protocol
           path: protocol
-          
-      - name: Checkout crypto-n-rust # needed for pools' book dependencies
+
+      - name: Cache pools binary
+        id: pools-cache
+        uses: actions/cache@v4
+        with:
+          path: protocol/dapps/pools/target/release/pools
+          key: >-
+            pools-binary-
+            ${{ hashFiles(format('{0}/quiz10/c_local_pools/**/*.rs', env.QUIZZES_SRC)) }}-
+            ${{ hashFiles(format('{0}/Cargo.toml', env.DAPP_DIR)) }}-
+            ${{ hashFiles(format('{0}/Cargo.lock', env.DAPP_DIR)) }}
+
+      - name: Install Rust toolchain
+        if: steps.pools-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Checkout crypto-n-rust
+        if: steps.pools-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: logicalgraphs/crypto-n-rust
           path: crypto-n-rust
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: protocol/dapps/pools
-
       - name: Build pools
+        if: steps.pools-cache.outputs.cache-hit != 'true'
         run: |
-          cargo build --manifest-path protocol/dapps/pools/Cargo.toml \
-          --bin pools \
-          --release
+          cargo build --manifest-path $DAPP_DIR/Cargo.toml --bin $DAPP --release
 
-      - name: Add binary to PATH
-        run: echo "$GITHUB_WORKSPACE/protocol/dapps/pools/target/release" >> $GITHUB_PATH
-
-      - name:  Set date and pivot_data_dir
+      - name: Add pools and date to PATH
         run: |
+          echo "$DAPP_DIR/$EXE_SUBDIR" >> $GITHUB_PATH
           echo "LE_DATE=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
-          echo "PIVOT_DATA_DIR=data" >> $GITHUB_ENV
+
+      - name: salutation
+        run: $DAPP --help
 
       - name: Run pools
-        run: pools pivot $LE_DATE > libs/pool-assets.js
+        env:
+          PIVOT_DATA_DIR: data
+        run: |
+          $DAPP $PROTOCOL_ALIAS $LE_DATE > /tmp/pools_out.js
 
-      - name: Commit and push results
-        env: 
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            echo "=== DRY RUN: libs/pool-assets.js would be ==="
+            cat /tmp/pools_out.js
+          else
+            mv /tmp/pools_out.js libs/pool-assets.js
+          fi
+
+      - name: Commit and push pool-assets.js
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
           USER0_NAME: ${{ vars.USER0_NAME }}
           USER0_EMAIL: ${{ secrets.USER0_EMAIL }}
         run: |
@@ -69,5 +107,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "pools $LE_DATE"
+          git commit -m "$DAPP $LE_DATE"
           git push
