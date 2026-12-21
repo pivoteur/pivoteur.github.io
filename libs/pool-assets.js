@@ -1,10 +1,10 @@
 
-// created by: pools 2.0.6
+// created by: pools 2.1.0
 
 
  
 const poolAssets = {
-   generated: '2026-12-20',
+   generated: '2026-12-21 00:00:01',
    assets: [
       [ 'BTC', 'UNDEAD' ],
       [ 'ETH', 'UNDEAD' ],
